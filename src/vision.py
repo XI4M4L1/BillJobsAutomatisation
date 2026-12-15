@@ -1,6 +1,8 @@
-"""Visual invoice-row detection for BillJobs (dry-run only).
+"""Visual invoice-row detection for any BillJobs client/dossier (dry-run only).
 
-Captures the BillJobs window itself and uses Tesseract OCR. This module never clicks.
+No client name, dossier number, or customer-specific window title is used.
+The detector searches visible windows for the stable BillJobs dossier-table
+labels, then OCRs only the uniquely identified window. It never clicks.
 """
 from __future__ import annotations
 
@@ -10,6 +12,8 @@ from typing import Any
 
 
 INVOICE_PATTERN = re.compile(r"^(FcA|FcV)$", re.IGNORECASE)
+# Stable interface labels, independent of the current client and dossier.
+WINDOW_ANCHORS = ("piece", "fichier")
 
 
 @dataclass(frozen=True)
@@ -60,8 +64,26 @@ def parse_ocr_words(data: dict[str, Any]) -> list[InvoiceRow]:
     return sorted(found, key=lambda row: row.center_y)
 
 
-def detect_invoice_rows(window_title: str = "BLUELINE") -> list[InvoiceRow]:
-    """OCR the BillJobs window and return candidate rows; never clicks."""
+def _ocr_window(window: Any, capture: Any, pytesseract: Any, image_module: Any):
+    """Return OCR data and normalized text for one candidate window."""
+    screenshot = capture.grab({
+        "left": window.left,
+        "top": window.top,
+        "width": window.width,
+        "height": window.height,
+    })
+    image = image_module.frombytes("RGB", screenshot.size, screenshot.rgb)
+    data = pytesseract.image_to_data(
+        image, lang="eng", config="--psm 11",
+        output_type=pytesseract.Output.DICT,
+    )
+    text = " ".join(str(word) for word in data.get("text", []) if str(word).strip())
+    normalized = text.casefold().replace("è", "e").replace("é", "e")
+    return data, normalized
+
+
+def detect_invoice_rows() -> list[InvoiceRow]:
+    """Find the unique visible BillJobs dossier window and detect FcA/FcV rows."""
     try:
         import mss
         import pygetwindow as gw
@@ -75,48 +97,40 @@ def detect_invoice_rows(window_title: str = "BLUELINE") -> list[InvoiceRow]:
 
     windows = [
         window for window in gw.getAllWindows()
-        if window_title.casefold() in window.title.casefold()
+        if window.title.strip() and not window.isMinimized
+        and window.width >= 400 and window.height >= 300
     ]
     if not windows:
-        raise RuntimeError(
-            f"Aucune fenêtre BillJobs contenant {window_title!r} n'a été trouvée."
-        )
-    if len(windows) > 1:
-        titles = ", ".join(repr(window.title) for window in windows)
-        raise RuntimeError(
-            f"Plusieurs fenêtres correspondent à {window_title!r}: {titles}. "
-            "Fermez les fenêtres inutiles pour éviter une mauvaise capture."
-        )
-
-    window = windows[0]
-    if window.width <= 0 or window.height <= 0:
-        raise RuntimeError("La fenêtre BillJobs est minimisée ou ses dimensions sont invalides.")
+        raise RuntimeError("Aucune fenêtre visible assez grande pour inspecter BillJobs.")
 
     try:
+        candidates = []
         with mss.MSS() as capture:
-            bounds = {
-                "left": window.left,
-                "top": window.top,
-                "width": window.width,
-                "height": window.height,
-            }
-            screenshot = capture.grab(bounds)
-            image = Image.frombytes("RGB", screenshot.size, screenshot.rgb)
-        data = pytesseract.image_to_data(
-            image,
-            lang="eng",
-            config="--psm 6",
-            output_type=pytesseract.Output.DICT,
-        )
+            for window in windows:
+                data, text = _ocr_window(window, capture, pytesseract, Image)
+                if all(anchor in text for anchor in WINDOW_ANCHORS):
+                    candidates.append((window, data))
     except pytesseract.TesseractNotFoundError as exc:
         raise RuntimeError(
-            "Tesseract OCR n'est pas installé ou absent du PATH. "
-            "Installez Tesseract OCR puis relancez cette commande."
+            "Tesseract OCR est absent du PATH. Ajoutez son dossier au PATH "
+            "avant de relancer la commande."
         ) from exc
 
+    if not candidates:
+        raise RuntimeError(
+            "Aucune fenêtre ne présente les repères stables 'Pièce' et 'Fichier'. "
+            "Affichez au premier plan le dossier BillJobs avec sa liste de pièces visible."
+        )
+    if len(candidates) > 1:
+        titles = [window.title for window, _ in candidates]
+        raise RuntimeError(
+            "Plusieurs fenêtres ressemblent à un dossier BillJobs. "
+            "Laissez ouvert uniquement le dossier à analyser. Fenêtres : "
+            + " | ".join(titles)
+        )
+
+    window, data = candidates[0]
     rows = parse_ocr_words(data)
-    # OCR coordinates are relative to the captured window. Convert them to
-    # desktop coordinates so a later, separately validated click can use them.
     return [
         InvoiceRow(
             kind=row.kind,
