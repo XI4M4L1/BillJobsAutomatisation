@@ -1,14 +1,18 @@
 """CLI for the PDF organizer and BillJobs UI inspection."""
 from __future__ import annotations
+
 import argparse
 import json
 import logging
 from pathlib import Path
+
 from .clients import Client
 from .dossiers import Dossier
 from .invoices import Invoice
 from .exporter import organize_exports
 from .automation import inspect_billjobs_window
+from .ui_inspection import inspect_controls
+
 
 def load_manifest(path: Path) -> list[Client]:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -21,25 +25,48 @@ def load_manifest(path: Path) -> list[Client]:
                 for item in raw_dossier.get("invoices", [])
                 if item.get("type") in ("FcV", "FcA")
             ]
-            dossiers.append(Dossier(reference=str(raw_dossier["reference"]), invoices=invoices))
+            dossiers.append(
+                Dossier(reference=str(raw_dossier["reference"]), invoices=invoices)
+            )
         clients.append(Client(name=str(raw_client["name"]), dossiers=dossiers))
     return clients
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="BillJobs PDF export organizer")
     sub = parser.add_subparsers(dest="command", required=True)
+
     organize = sub.add_parser("organize", help="Organize PDFs listed in a JSON manifest")
     organize.add_argument("manifest", type=Path)
     organize.add_argument("--output", type=Path, default=Path("Export"))
-    inspect = sub.add_parser("inspect-ui", help="Inspect BillJobs Windows controls")
+
+    inspect = sub.add_parser("inspect-ui", help="Inspect BillJobs Windows windows")
     inspect.add_argument("--window-title", required=True)
+
+    controls = sub.add_parser(
+        "inspect-controls",
+        help="Read the BillJobs Windows UI Automation tree without clicking",
+    )
+    controls.add_argument("--window-title", required=True)
+    controls.add_argument(
+        "--output", type=Path, default=Path("diagnostics/billjobs_controls.txt")
+    )
+
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
+
     if args.command == "organize":
         files = organize_exports(load_manifest(args.manifest), args.output)
         print(f"{len(files)} PDF(s) classé(s) dans {args.output.resolve()}")
     elif args.command == "inspect-ui":
         inspect_billjobs_window(args.window_title)
+    elif args.command == "inspect-controls":
+        report = inspect_controls(args.window_title, args.output)
+        print(f"Inspection terminée : {report.resolve()}")
+        print("Aucun clic, aucune saisie et aucun export n'ont été effectués.")
+
 
 if __name__ == "__main__":
     main()
