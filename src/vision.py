@@ -133,7 +133,7 @@ def _ocr_window(window: Any, capture: Any, pytesseract: Any, image_module: Any):
     return data, normalized
 
 
-def detect_invoice_rows() -> list[InvoiceRow]:
+def detect_invoice_rows(debug: bool = False) -> list[InvoiceRow]:
     """Find the unique BillJobs dossier window and detect FcA/FcV rows."""
     try:
         import mss
@@ -168,6 +168,12 @@ def detect_invoice_rows() -> list[InvoiceRow]:
         with mss.MSS() as capture:
             for window in app_windows:
                 data, text = _ocr_window(window, capture, pytesseract, Image)
+                if debug:
+                    print(f"\n--- OCR BillJobs : {window.title} ---")
+                    for i, token in enumerate(data.get("text", [])):
+                        token = str(token).strip()
+                        if token:
+                            print(f"y={data['top'][i]:4} x={data['left'][i]:4} | {token}")
                 if all(anchor in text for anchor in WINDOW_ANCHORS):
                     candidates.append((window, data))
     except pytesseract.TesseractNotFoundError as exc:
