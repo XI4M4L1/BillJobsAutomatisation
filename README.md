@@ -1,7 +1,7 @@
 # BillJobsAutomatisation
 
 Automatisation de l'export des factures **FcV** (factures de vente) et **FcA**
-(factures d'achat) depuis l'application Windows BillJobs, sans API ni ODBC.
+(factures d'achat) depuis l'application Windows BillJobs, sans API, ODBC ni synchronisation.
 
 ## État du projet
 
@@ -10,8 +10,11 @@ Automatisation de l'export des factures **FcV** (factures de vente) et **FcA**
 - [x] Ignorer les dossiers sans FcV/FcA et les clients sans PDF exportable.
 - [x] Vérification de la signature PDF et protection contre l'écrasement.
 - [x] Tests du moteur de classement.
-- [ ] Adapter la navigation à l'interface BillJobs réellement installée.
-- [ ] Tester l'export d'une facture en conditions réelles.
+- [x] Confirmer le parcours manuel : double-clic pour ouvrir client, dossier et facture.
+- [x] Identifier le chemin d'export : `Fichier` > `Export au format PDF`.
+- [x] Préparer l'activation sûre de la fenêtre BillJobs avec PyAutoGUI/PyGetWindow.
+- [ ] Calibrer la navigation dans les listes (clients, dossiers, pièces).
+- [ ] Valider l'enregistrement d'une seule facture en PDF.
 - [ ] Parcourir automatiquement tous les clients et dossiers.
 
 ## Installation (Windows)
@@ -19,64 +22,57 @@ Automatisation de l'export des factures **FcV** (factures de vente) et **FcA**
 Dans le dossier du dépôt :
 
 ```powershell
-py -3 -m venv .venv
-.venv\\Scripts\\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirement.txt
+& $python -m pip install -r requirement.txt
+```
+
+Si la variable `$python` n'existe pas dans PowerShell, définissez-la avec le chemin
+de votre installation Python, par exemple :
+
+```powershell
+$python = "$env:LocalAppData\Programs\Python\Python314\python.exe"
 ```
 
 ## Tester le classement
 
 ```powershell
-python -m pytest -q
+& $python -m pytest -q
 ```
 
-Créer un fichier `manifest.json` :
+## Inspecter les fenêtres Windows
 
-```json
-{
-  "clients": [
-    {
-      "name": "Client A",
-      "dossiers": [
-        {
-          "reference": "14807",
-          "invoices": [
-            {"type": "FcV", "pdf": "C:/Temp/FcV_14807.pdf"},
-            {"type": "FcA", "pdf": "C:/Temp/FcA_14807.pdf"}
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-Puis lancer :
+BillJobs doit être ouvert. Pour afficher les fenêtres détectées et activer la fenêtre
+BillJobs sans cliquer dans son contenu :
 
 ```powershell
-python -m src.main organize manifest.json --output Export
+& $python -m src.main inspect-ui --window-title "BillJobs"
 ```
 
-Les chemins PDF du manifeste doivent pointer vers des PDF déjà exportés. Le programme
-ne crée aucun dossier client/dossier s'il n'a aucun PDF valide à y placer. Il ne
-supprime jamais les sources et ne remplace jamais un fichier existant.
+PyAutoGUI est configuré avec son mécanisme de sécurité : déplacer la souris dans un
+coin de l'écran déclenche l'arrêt d'urgence. La commande d'inspection n'effectue
+aucun clic et aucun export.
 
-## Préparer l'adaptateur BillJobs
+## Parcours BillJobs confirmé
 
-Sur le poste Windows où BillJobs est ouvert, récupérer le titre exact de sa fenêtre
-puis lancer :
+1. Double-cliquer sur un client.
+2. Double-cliquer sur un dossier.
+3. Double-cliquer sur une pièce FcV ou FcA.
+4. Ouvrir le menu `Fichier`.
+5. Choisir `Export au format PDF`.
+6. Enregistrer le PDF dans le chemin préparé par l'automatisation.
 
-```powershell
-python -m src.main inspect-ui --window-title "TITRE DE LA FENETRE"
+Les coordonnées et la stratégie de parcours des listes ne sont pas encore codées :
+elles doivent être calibrées à partir de l'interface réelle. Aucun export massif ne
+sera lancé avant validation manuelle d'un dossier de test.
+
+## Organisation attendue
+
+```text
+Export/
+└── Nom du client/
+    └── Référence du dossier/
+        ├── facture-vente.pdf
+        └── facture-achat.pdf
 ```
 
-La commande affiche les contrôles accessibles via Windows UI Automation. Ces
-informations permettront de configurer les sélecteurs de navigation et d'export.
-Ne pas lancer d'export massif avant validation sur un dossier de test.
-
-## Limite importante
-
-La navigation exacte de BillJobs ne peut pas être finalisée à distance sans connaître
-les contrôles et boîtes de dialogue de la version installée. Le moteur de classement
-est préparé, mais le parcours automatique complet reste à valider sur le poste Windows.
+Les dossiers sans FcV/FcA et les clients sans document exportable sont ignorés.
+Les fichiers existants ne sont jamais écrasés et les sources ne sont jamais supprimées.
