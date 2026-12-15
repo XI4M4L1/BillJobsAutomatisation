@@ -1,19 +1,24 @@
 """Visual invoice-row detection for any BillJobs client/dossier (dry-run only).
 
-No client name, dossier number, or customer-specific window title is used.
-The detector searches visible windows for the stable BillJobs dossier-table
-labels, then OCRs only the uniquely identified window. It never clicks.
+The target application is identified by its Windows process executable, never
+by a client name, dossier number, or changing window title. This module never
+clicks or exports anything.
 """
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 import re
 from dataclasses import dataclass
+from pathlib import PureWindowsPath
 from typing import Any
 
 
 INVOICE_PATTERN = re.compile(r"^(FcA|FcV)$", re.IGNORECASE)
-# Stable interface labels, independent of the current client and dossier.
+BILLJOBS_EXECUTABLE = "BillJobs.exe"
+# Stable interface labels used as a second check after process identification.
 WINDOW_ANCHORS = ("piece", "fichier")
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 @dataclass(frozen=True)
@@ -22,6 +27,52 @@ class InvoiceRow:
     number: str
     center_x: int
     center_y: int
+
+
+def _window_process_path(hwnd: int) -> str | None:
+    """Return the executable path owning a top-level Windows HWND."""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    process_id = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(process_id))
+    if not process_id.value:
+        return None
+
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    handle = kernel32.OpenProcess(
+        PROCESS_QUERY_LIMITED_INFORMATION, False, process_id.value
+    )
+    if not handle:
+        return None
+
+    try:
+        buffer = ctypes.create_unicode_buffer(32768)
+        size = wintypes.DWORD(len(buffer))
+        query = kernel32.QueryFullProcessImageNameW
+        query.argtypes = (
+            wintypes.HANDLE, wintypes.DWORD,
+            wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+        )
+        query.restype = wintypes.BOOL
+        if not query(handle, 0, buffer, ctypes.byref(size)):
+            return None
+        return buffer.value
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _is_billjobs_window(window: Any) -> bool:
+    """Identify BillJobs by its owning executable, not its variable title."""
+    hwnd = getattr(window, "_hWnd", None)
+    if hwnd is None:
+        return False
+    path = _window_process_path(int(hwnd))
+    return bool(
+        path and PureWindowsPath(path).name.casefold()
+        == BILLJOBS_EXECUTABLE.casefold()
+    )
 
 
 def parse_ocr_words(data: dict[str, Any]) -> list[InvoiceRow]:
@@ -83,7 +134,7 @@ def _ocr_window(window: Any, capture: Any, pytesseract: Any, image_module: Any):
 
 
 def detect_invoice_rows() -> list[InvoiceRow]:
-    """Find the unique visible BillJobs dossier window and detect FcA/FcV rows."""
+    """Find the unique BillJobs dossier window and detect FcA/FcV rows."""
     try:
         import mss
         import pygetwindow as gw
@@ -95,18 +146,27 @@ def detect_invoice_rows() -> list[InvoiceRow]:
             "python -m pip install mss pytesseract Pillow pygetwindow"
         ) from exc
 
-    windows = [
-        window for window in gw.getAllWindows()
-        if window.title.strip() and not window.isMinimized
-        and window.width >= 400 and window.height >= 300
-    ]
-    if not windows:
-        raise RuntimeError("Aucune fenêtre visible assez grande pour inspecter BillJobs.")
+    try:
+        app_windows = [
+            window for window in gw.getAllWindows()
+            if not window.isMinimized and window.width >= 400
+            and window.height >= 300 and _is_billjobs_window(window)
+        ]
+    except OSError as exc:
+        raise RuntimeError(
+            "Impossible d'identifier le processus Windows de BillJobs."
+        ) from exc
+
+    if not app_windows:
+        raise RuntimeError(
+            "Aucune fenêtre visible appartenant à BillJobs.exe n'a été trouvée. "
+            "Ouvrez BillJobs et affichez le dossier avec sa liste de pièces."
+        )
 
     try:
         candidates = []
         with mss.MSS() as capture:
-            for window in windows:
+            for window in app_windows:
                 data, text = _ocr_window(window, capture, pytesseract, Image)
                 if all(anchor in text for anchor in WINDOW_ANCHORS):
                     candidates.append((window, data))
@@ -117,16 +177,18 @@ def detect_invoice_rows() -> list[InvoiceRow]:
         ) from exc
 
     if not candidates:
+        titles = [window.title for window in app_windows]
         raise RuntimeError(
-            "Aucune fenêtre ne présente les repères stables 'Pièce' et 'Fichier'. "
-            "Affichez au premier plan le dossier BillJobs avec sa liste de pièces visible."
+            "BillJobs.exe est bien identifié, mais aucune de ses fenêtres ne "
+            "présente les repères 'Pièce' et 'Fichier'. Vérifiez que le dossier "
+            "et sa liste de pièces sont affichés. Fenêtres BillJobs : "
+            + " | ".join(titles)
         )
     if len(candidates) > 1:
         titles = [window.title for window, _ in candidates]
         raise RuntimeError(
-            "Plusieurs fenêtres ressemblent à un dossier BillJobs. "
-            "Laissez ouvert uniquement le dossier à analyser. Fenêtres : "
-            + " | ".join(titles)
+            "Plusieurs fenêtres de BillJobs contiennent les repères du dossier. "
+            "Impossible de choisir sans risque. Fenêtres : " + " | ".join(titles)
         )
 
     window, data = candidates[0]
