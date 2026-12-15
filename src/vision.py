@@ -1,6 +1,6 @@
 """Visual invoice-row detection for BillJobs (dry-run only).
 
-Uses Tesseract OCR on a desktop screenshot. This module never clicks.
+Captures the BillJobs window itself and uses Tesseract OCR. This module never clicks.
 """
 from __future__ import annotations
 
@@ -60,25 +60,52 @@ def parse_ocr_words(data: dict[str, Any]) -> list[InvoiceRow]:
     return sorted(found, key=lambda row: row.center_y)
 
 
-def detect_invoice_rows() -> list[InvoiceRow]:
-    """OCR the current primary screen and return candidate invoice rows."""
+def detect_invoice_rows(window_title: str = "BLUELINE") -> list[InvoiceRow]:
+    """OCR the BillJobs window and return candidate rows; never clicks."""
     try:
         import mss
+        import pygetwindow as gw
         import pytesseract
         from PIL import Image
     except ImportError as exc:
         raise RuntimeError(
             "Dépendances OCR absentes. Installez-les avec : "
-            "python -m pip install mss pytesseract Pillow"
+            "python -m pip install mss pytesseract Pillow pygetwindow"
         ) from exc
 
+    windows = [
+        window for window in gw.getAllWindows()
+        if window_title.casefold() in window.title.casefold()
+    ]
+    if not windows:
+        raise RuntimeError(
+            f"Aucune fenêtre BillJobs contenant {window_title!r} n'a été trouvée."
+        )
+    if len(windows) > 1:
+        titles = ", ".join(repr(window.title) for window in windows)
+        raise RuntimeError(
+            f"Plusieurs fenêtres correspondent à {window_title!r}: {titles}. "
+            "Fermez les fenêtres inutiles pour éviter une mauvaise capture."
+        )
+
+    window = windows[0]
+    if window.width <= 0 or window.height <= 0:
+        raise RuntimeError("La fenêtre BillJobs est minimisée ou ses dimensions sont invalides.")
+
     try:
-        with mss.mss() as capture:
-            monitor = capture.monitors[1]
-            screenshot = capture.grab(monitor)
+        with mss.MSS() as capture:
+            bounds = {
+                "left": window.left,
+                "top": window.top,
+                "width": window.width,
+                "height": window.height,
+            }
+            screenshot = capture.grab(bounds)
             image = Image.frombytes("RGB", screenshot.size, screenshot.rgb)
         data = pytesseract.image_to_data(
-            image, lang="eng", config="--psm 6",
+            image,
+            lang="eng",
+            config="--psm 6",
             output_type=pytesseract.Output.DICT,
         )
     except pytesseract.TesseractNotFoundError as exc:
@@ -87,4 +114,15 @@ def detect_invoice_rows() -> list[InvoiceRow]:
             "Installez Tesseract OCR puis relancez cette commande."
         ) from exc
 
-    return parse_ocr_words(data)
+    rows = parse_ocr_words(data)
+    # OCR coordinates are relative to the captured window. Convert them to
+    # desktop coordinates so a later, separately validated click can use them.
+    return [
+        InvoiceRow(
+            kind=row.kind,
+            number=row.number,
+            center_x=row.center_x + window.left,
+            center_y=row.center_y + window.top,
+        )
+        for row in rows
+    ]
