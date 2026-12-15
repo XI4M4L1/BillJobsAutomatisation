@@ -3,15 +3,17 @@ from pathlib import Path
 import re
 import shutil
 
-_INVALID_FILENAME = re.compile(r'[<>:"/\\\\|?*\\x00-\\x1f]')
+_INVALID_FILENAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
 
 def safe_name(value: str) -> str:
     """Return a Windows-safe folder/file name."""
     name = _INVALID_FILENAME.sub("_", str(value)).strip().rstrip(". ")
-    name = re.sub(r"\\s+", " ", name)
+    name = re.sub(r"\s+", " ", name)
     if not name or name in {".", ".."}:
         raise ValueError("A client/reference name cannot be empty or invalid")
     return name[:150]
+
 
 def is_pdf(path: Path) -> bool:
     """Check that a file exists and starts with the PDF signature."""
@@ -22,6 +24,7 @@ def is_pdf(path: Path) -> bool:
             return stream.read(5) == b"%PDF-"
     except OSError:
         return False
+
 
 def copy_pdf(source: Path, destination: Path) -> Path:
     """Copy a valid PDF without overwriting an existing file."""
