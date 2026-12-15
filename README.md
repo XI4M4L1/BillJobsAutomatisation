@@ -23,36 +23,36 @@ Automatisation de l'export des factures **FcV** (factures de vente) et **FcA**
 
 Dans le dossier du dépôt :
 
-\`\`\`powershell
+```powershell
 & $python -m pip install -r requirement.txt
-\`\`\`
+```
 
 Si la variable $python n'existe pas dans PowerShell, définissez-la avec le chemin
 de votre installation Python, par exemple :
 
-\`\`\`powershell
+```powershell
 $python = "$env:LocalAppData\Programs\Python\Python314\python.exe"
-\`\`\`
+```
 
 ## Tester le classement
 
-\`\`\`powershell
+```powershell
 & $python -m pytest -q
-\`\`\`
+```
 
 ## Inspection de l'interface
 
 Afficher les fenêtres détectées et activer une fenêtre BillJobs sans cliquer dans son contenu :
 
-\`\`\`powershell
+```powershell
 & $python -m src.main inspect-ui --window-title "BillJobs"
-\`\`\`
+```
 
 Lire l'arbre des contrôles Windows de la fenêtre du dossier (commande sans clic ni saisie) :
 
-\`\`\`powershell
+```powershell
 & $python -m src.main inspect-controls --window-title "22656 CAMPAGNE INSERTION"
-\`\`\`
+```
 
 Le rapport est créé dans diagnostics/billjobs_controls.txt. Il décrit les contrôles
 exposés par Windows UI Automation, leurs noms, identifiants et rectangles. Si BillJobs
@@ -82,13 +82,13 @@ Aucun export massif ne sera lancé avant validation d'une seule facture.
 
 ## Organisation attendue
 
-\`\`\`text
+```text
 Export/
 └── Nom du client/
     └── 13406/
         ├── FcA_12589.pdf
         └── FcV_1541.pdf
-\`\`\`
+```
 
 Les dossiers sans FcV/FcA et les clients sans document exportable sont ignorés.
 Les fichiers existants ne sont jamais écrasés et les sources ne sont jamais supprimées.
