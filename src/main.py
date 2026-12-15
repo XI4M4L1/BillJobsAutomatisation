@@ -44,10 +44,11 @@ def main() -> None:
     inspect = sub.add_parser("inspect-ui", help="Inspect BillJobs Windows windows")
     inspect.add_argument("--window-title", required=True)
 
-    sub.add_parser(
+    detect = sub.add_parser(
         "detect-invoices",
         help="Detect visible FcA/FcV invoice rows with OCR (no clicks)",
     )
+    detect.add_argument("--debug", action="store_true", help="Display raw OCR words and coordinates")
 
     controls = sub.add_parser(
         "inspect-controls",
@@ -69,7 +70,7 @@ def main() -> None:
     elif args.command == "inspect-ui":
         inspect_billjobs_window(args.window_title)
     elif args.command == "detect-invoices":
-        rows = detect_invoice_rows()
+        rows = detect_invoice_rows(debug=args.debug)
         if not rows:
             print("Aucune ligne FcA/FcV détectée. Aucun clic effectué.")
         else:
