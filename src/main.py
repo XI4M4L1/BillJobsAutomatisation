@@ -12,6 +12,7 @@ from .invoices import Invoice
 from .exporter import organize_exports
 from .automation import inspect_billjobs_window
 from .ui_inspection import inspect_controls
+from .vision import detect_invoice_rows
 
 
 def load_manifest(path: Path) -> list[Client]:
@@ -43,7 +44,7 @@ def main() -> None:
     inspect = sub.add_parser("inspect-ui", help="Inspect BillJobs Windows windows")
     inspect.add_argument("--window-title", required=True)
 
-    controls = sub.add_parser(
+    detect = sub.add_parser(\n        "detect-invoices",\n        help="Detect visible FcA/FcV invoice rows with OCR (no clicks)",\n    )\n\n    controls = sub.add_parser(
         "inspect-controls",
         help="Read the BillJobs Windows UI Automation tree without clicking",
     )
@@ -62,7 +63,7 @@ def main() -> None:
         print(f"{len(files)} PDF(s) classé(s) dans {args.output.resolve()}")
     elif args.command == "inspect-ui":
         inspect_billjobs_window(args.window_title)
-    elif args.command == "inspect-controls":
+    elif args.command == "detect-invoices":\n        rows = detect_invoice_rows()\n        if not rows:\n            print("Aucune ligne FcA/FcV détectée. Aucun clic effectué.")\n        else:\n            for row in rows:\n                print(f"{row.kind} {row.number} | position OCR=({row.center_x}, {row.center_y})")\n            print(f"{len(rows)} ligne(s) candidate(s). Aucun clic effectué.")\n    elif args.command == "inspect-controls":
         report = inspect_controls(args.window_title, args.output)
         print(f"Inspection terminée : {report.resolve()}")
         print("Aucun clic, aucune saisie et aucun export n'ont été effectués.")
