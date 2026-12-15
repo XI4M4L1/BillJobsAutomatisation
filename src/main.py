@@ -44,7 +44,12 @@ def main() -> None:
     inspect = sub.add_parser("inspect-ui", help="Inspect BillJobs Windows windows")
     inspect.add_argument("--window-title", required=True)
 
-    detect = sub.add_parser(\n        "detect-invoices",\n        help="Detect visible FcA/FcV invoice rows with OCR (no clicks)",\n    )\n\n    controls = sub.add_parser(
+    sub.add_parser(
+        "detect-invoices",
+        help="Detect visible FcA/FcV invoice rows with OCR (no clicks)",
+    )
+
+    controls = sub.add_parser(
         "inspect-controls",
         help="Read the BillJobs Windows UI Automation tree without clicking",
     )
@@ -63,7 +68,15 @@ def main() -> None:
         print(f"{len(files)} PDF(s) classé(s) dans {args.output.resolve()}")
     elif args.command == "inspect-ui":
         inspect_billjobs_window(args.window_title)
-    elif args.command == "detect-invoices":\n        rows = detect_invoice_rows()\n        if not rows:\n            print("Aucune ligne FcA/FcV détectée. Aucun clic effectué.")\n        else:\n            for row in rows:\n                print(f"{row.kind} {row.number} | position OCR=({row.center_x}, {row.center_y})")\n            print(f"{len(rows)} ligne(s) candidate(s). Aucun clic effectué.")\n    elif args.command == "inspect-controls":
+    elif args.command == "detect-invoices":
+        rows = detect_invoice_rows()
+        if not rows:
+            print("Aucune ligne FcA/FcV détectée. Aucun clic effectué.")
+        else:
+            for row in rows:
+                print(f"{row.kind} {row.number} | position OCR=({row.center_x}, {row.center_y})")
+            print(f"{len(rows)} ligne(s) candidate(s). Aucun clic effectué.")
+    elif args.command == "inspect-controls":
         report = inspect_controls(args.window_title, args.output)
         print(f"Inspection terminée : {report.resolve()}")
         print("Aucun clic, aucune saisie et aucun export n'ont été effectués.")
