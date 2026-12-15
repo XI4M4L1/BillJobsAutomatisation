@@ -52,7 +52,7 @@ def inspect_controls(window_title: str, output_path: Path) -> Path:
     def read_property(control: Any, property_name: str, default: str = "") -> str:
         try:
             value = getattr(control, property_name)
-            return str(value if value is not None else default).replace("\\n", " ")
+            return str(value if value is not None else default).replace("\n", " ")
         except Exception:
             return default
 
@@ -85,5 +85,5 @@ def inspect_controls(window_title: str, output_path: Path) -> Path:
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return output_path
