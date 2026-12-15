@@ -1,0 +1,4 @@
+pywinauto>=0.6.8; platform_system == "Windows"
+pyautogui>=0.9.54; platform_system == "Windows"
+PyMuPDF>=1.23.0
+pytest>=8.0.0
