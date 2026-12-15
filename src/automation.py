@@ -57,7 +57,6 @@ def list_windows() -> list[dict[str, Any]]:
                 "top": window.top,
                 "width": window.width,
                 "height": window.height,
-                "visible": window.visible,
                 "minimized": window.isMinimized,
             }
         )
@@ -109,13 +108,12 @@ def inspect_billjobs_window(window_title: str) -> None:
     """List desktop windows, then activate the requested BillJobs window."""
     for item in list_windows():
         logger.info(
-            "Window: %r | position=(%s,%s) | size=%sx%s | visible=%s | minimized=%s",
+            "Window: %r | position=(%s,%s) | size=%sx%s | minimized=%s",
             item["title"],
             item["left"],
             item["top"],
             item["width"],
             item["height"],
-            item["visible"],
             item["minimized"],
         )
     activate_billjobs_window(window_title)
