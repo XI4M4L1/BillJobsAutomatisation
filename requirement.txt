@@ -3,3 +3,6 @@ pygetwindow>=0.0.9; platform_system == "Windows"
 uiautomation>=2.0.18; platform_system == "Windows"
 PyMuPDF>=1.23.0
 pytest>=8.0.0
+mss>=10.0.0; platform_system == "Windows"
+pytesseract>=0.3.13; platform_system == "Windows"
+Pillow>=10.0.0; platform_system == "Windows"
