@@ -14,7 +14,7 @@ Automatisation de l'export des factures **FcV** (factures de vente) et **FcA**
 - [x] Identifier le chemin d'export : Fichier > Export au format PDF.
 - [x] Préparer l'activation sûre de la fenêtre BillJobs avec PyAutoGUI/PyGetWindow.
 - [x] Ajouter une inspection en lecture seule de l'arbre Windows UI Automation.
-- [ ] Vérifier si BillJobs expose les lignes de ses tableaux à Windows UI Automation.
+- [x] Vérifier que BillJobs n'expose pas les lignes de son tableau à Windows UI Automation.\n- [x] Ajouter une première détection OCR FcA/FcV en mode lecture seule.\n- [ ] Valider la détection OCR sur l'écran réel de BillJobs.
 - [ ] Calibrer l'ouverture des clients, dossiers et lignes FcV/FcA.
 - [ ] Valider l'enregistrement d'une seule facture en PDF.
 - [ ] Parcourir automatiquement tous les clients et dossiers.
@@ -62,7 +62,7 @@ avant d'autoriser les clics.
 PyAutoGUI conserve son mécanisme d'arrêt d'urgence : placer la souris dans un coin
 de l'écran interrompt les actions automatisées.
 
-## Parcours BillJobs confirmé
+## Détection OCR (sans clic)\n\nLa commande `detect-invoices` lit l'écran avec Tesseract et affiche les lignes FcA/FcV candidates. Elle ne clique pas et ne lance aucun export.\n\nInstaller également le moteur **Tesseract OCR pour Windows** (le paquet Python pytesseract ne contient pas le moteur), puis installer les dépendances Python :\n\n```powershell\n& $python -m pip install -r requirement.txt\n```\n\nAvec le dossier BillJobs ouvert au premier plan :\n\n```powershell\n& $python -m src.main detect-invoices\n```\n\nContrôler visuellement les numéros détectés avant toute automatisation de clic.\n\n## Parcours BillJobs confirmé
 
 1. Double-cliquer sur un client.
 2. Double-cliquer sur un dossier.
